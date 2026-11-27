@@ -21,6 +21,7 @@
   input:focus { outline:none; border-color:var(--accent) }
   .btn { width:100%; margin-top:18px; border:none; background:var(--accent); color:#fff; border-radius:12px; padding:13px; font:inherit; font-weight:600; cursor:pointer }
   .btn:disabled { opacity:.6 }
+  .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); margin-top:10px }
   .err { color:#a0522d; font-size:13px; min-height:18px; margin-top:10px }
   .hint { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); font-size:12.5px; color:var(--muted); line-height:1.5 }
   .hint code { background:#f1ede6; padding:1px 5px; border-radius:5px }
@@ -54,10 +55,11 @@
     <h1>Staff assistant</h1>
     <p class="sub">Sign in to look up products while you help a client.</p>
     <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="username" required />
+    <input id="email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
     <label for="pw">Password</label>
-    <input id="pw" type="password" autocomplete="current-password" required />
+    <input id="pw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" required />
     <button class="btn" id="loginBtn">Sign in</button>
+    <button class="btn ghost" id="demoBtn" type="button">Use demo account</button>
     <div class="err" id="err"></div>
     <div class="hint">Portfolio demo account: <code>demo.staff@spa-assistant.dev</code> / <code>SpaDemo2026!</code></div>
   </form>
@@ -88,13 +90,19 @@
     if (signedIn && !$("log").children.length) greet();
   }
 
-  $("loginForm").onsubmit = async (e) => {
-    e.preventDefault();
-    $("loginBtn").disabled = true; $("err").textContent = "";
-    const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pw").value });
-    $("loginBtn").disabled = false;
-    if (error) $("err").textContent = "That email and password don't match a staff account.";
-    else show();
+  async function signIn(email, password) {
+    $("loginBtn").disabled = $("demoBtn").disabled = true; $("err").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: password.trim() });
+    $("loginBtn").disabled = $("demoBtn").disabled = false;
+    if (!error) return show();
+    $("err").textContent = /invalid/i.test(error.message)
+      ? "That email and password don't match a staff account. Check capitals in the password, or use the demo button."
+      : `Couldn't sign in: ${error.message}`;
+  }
+  $("loginForm").onsubmit = (e) => { e.preventDefault(); signIn($("email").value, $("pw").value); };
+  $("demoBtn").onclick = () => {
+    $("email").value = "demo.staff@spa-assistant.dev"; $("pw").value = "SpaDemo2026!";
+    signIn($("email").value, $("pw").value);
   };
   $("logout").onclick = async () => { await sb.auth.signOut(); history = []; $("log").replaceChildren(); show(); };
 
