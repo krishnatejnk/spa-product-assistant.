@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>How It Works · Spa Product Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#24302a; --muted:#6f6a61; --line:#e6e1d8; --bg:#f6f3ee; --accent:#2f4a3e; --soft:#e7eee9 }
+  * { box-sizing:border-box }
+  body { margin:0; font-family:Inter, system-ui, sans-serif; color:var(--ink); background:var(--bg); line-height:1.6 }
+  main { max-width:820px; margin:0 auto; padding:40px 20px 80px }
+  a { color:var(--accent) }
+  .back { font-size:14px; text-decoration:none }
+  h1 { font-family:Fraunces, Georgia, serif; font-weight:400; font-size:clamp(30px,4vw,42px); line-height:1.15; margin:18px 0 10px }
+  h2 { font-family:Fraunces, Georgia, serif; font-weight:500; font-size:22px; margin:40px 0 10px }
+  p, li { font-size:15.5px }
+  .lead { color:var(--muted); font-size:17px }
+  .flow { display:grid; gap:10px; margin:18px 0 }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:stretch }
+  .box { background:#fff; border:1px solid var(--line); border-radius:14px; padding:12px 14px; font-size:13.5px }
+  .box b { display:block; font-size:14px; margin-bottom:2px }
+  .box.k { background:var(--soft); border-color:#cfdcd3 }
+  .arrow { text-align:center; color:var(--muted); font-size:13px }
+  table { width:100%; border-collapse:collapse; font-size:14px; background:#fff; border:1px solid var(--line); border-radius:12px; overflow:hidden }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { background:#faf8f4; font-weight:600 }
+  code { background:#efeae2; padding:1px 6px; border-radius:6px; font-size:13px }
+  pre { background:#24302a; color:#eef2ee; padding:14px 16px; border-radius:12px; overflow-x:auto; font-size:13px }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin:14px 0 }
+  .stat { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px }
+  .stat b { font-family:Fraunces, Georgia, serif; font-size:28px; font-weight:500; display:block; color:var(--accent) }
+  .stat span { font-size:13px; color:var(--muted) }
+  .note { font-size:13px; color:var(--muted); border-left:3px solid var(--line); padding-left:12px }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="index.html">← Back to the storefront</a>
+  <h1>Spa Product Assistant</h1>
+  <p class="lead">Two AI chatbots for a spa boutique: one helps shoppers pick products and buy, the other helps young staff answer product questions on the floor. Both answer only from the store's real catalogue.</p>
+
+  <div class="stats" id="stats">
+    <div class="stat"><b>456</b><span>real products, 35 brands</span></div>
+    <div class="stat"><b id="s-pass">–</b><span>of the eval set passed</span></div>
+    <div class="stat"><b id="s-lat">–</b><span>median response time</span></div>
+    <div class="stat"><b>0</b><span>invented products: every answer starts with a search, and prices are checked</span></div>
+  </div>
+
+  <h2>The problem</h2>
+  <p>A spa sells a few hundred skincare, makeup, body and foot-care products. Staff are new and don't know the range, and online shoppers leave because they can't tell which of 40 moisturizers suits them. The brief: a staff assistant behind a login, and a customer advisor embedded in the storefront that nudges toward a sale.</p>
+
+  <h2>How a question gets answered</h2>
+  <div class="flow">
+    <div class="row">
+      <div class="box"><b>Shopper or staff</b>"Something cheaper than my Footlogix heel foam"</div>
+      <div class="box k"><b>Chat function</b>Supabase Edge Function, checks staff login, picks persona</div>
+      <div class="box k"><b>Gemini agent</b>Decides which tool to call and with which filters</div>
+    </div>
+    <div class="arrow">↓ tool calls (up to 5 steps; the first step is always a search)</div>
+    <div class="row">
+      <div class="box"><b>get_product</b>Finds the named product, its id and price</div>
+      <div class="box"><b>search_products</b>Hybrid search: vector similarity + full-text, with category, price, brand, brand-exclusion filters and price sorting</div>
+      <div class="box k"><b>Postgres + pgvector</b>456 enriched products, 768-dim embeddings, HNSW index</div>
+    </div>
+    <div class="arrow">↓</div>
+    <div class="row">
+      <div class="box"><b>Grounding check</b>Every price in the answer must match a retrieved product, or the answer is regenerated. Cards only show products the tools returned.</div>
+      <div class="box"><b>Logged</b>Question, answer, products and latency go to <code>chat_logs</code> for review.</div>
+    </div>
+  </div>
+
+  <h2>Data pipeline</h2>
+  <ol>
+    <li><b>Collect.</b> Product name, brand, price, stock status and full description were pulled from the boutique's public online shop (456 products).</li>
+    <li><b>Enrich.</b> Gemini Flash-Lite classifies each product into one of 21 categories and writes a factual 2–3 sentence summary, suitable skin types and concerns, using only the product's own text. This fills the gaps where descriptions are thin.</li>
+    <li><b>Embed.</b> Name, category, summary, concerns and description are embedded with <code>gemini-embedding-001</code> (768 dimensions) and stored in pgvector.</li>
+    <li><b>Serve.</b> A SQL function blends cosine similarity (80%) with full-text rank (20%) and applies hard filters, so "under $70" or "same brand" is exact rather than approximate.</li>
+  </ol>
+
+  <h2>Two bots, one brain</h2>
+  <table>
+    <tr><th></th><th>Customer advisor</th><th>Staff assistant</th></tr>
+    <tr><td>Where</td><td>Floating widget on the storefront, one script tag</td><td>Mobile web app at <a href="staff.html">/staff</a></td></tr>
+    <tr><td>Access</td><td>Public</td><td>Supabase Auth login; role checked server-side on every request</td></tr>
+    <tr><td>Tone</td><td>Warm, short, suggests a complementary product</td><td>Direct: key ingredients, how to use, who should avoid it, comparisons</td></tr>
+    <tr><td>Safety</td><td colspan="2">No medical advice; rashes, infections and pregnancy questions get a referral to a professional</td></tr>
+  </table>
+
+  <h2>Embedding the advisor in a store</h2>
+  <p>The widget renders inside a shadow root so the host theme's CSS can't break it. On Shopify it goes in <code>theme.liquid</code>:</p>
+  <pre>&lt;script src="https://&lt;this-site&gt;/widget.js"
+        data-supabase-url="https://&lt;project&gt;.supabase.co"
+        data-key="&lt;publishable key&gt;"
+        data-store="Your Store" defer&gt;&lt;/script&gt;</pre>
+
+  <h2>Evaluation</h2>
+  <p>46 scripted questions (31 customer, 15 staff), including multi-turn follow-ups, price limits, brand filters, "cheaper than X", products the store doesn't carry, medical questions and a prompt-injection attempt. Each answer is checked automatically: right category, prices within the limit, brand matches, cheaper than the reference product, gap acknowledged, professional referral given, no prompt leak, and every price quoted belongs to a real product.</p>
+  <p class="note" id="evalnote">Results load from the latest run.</p>
+
+  <h2>Stack</h2>
+  <p>Gemini (Flash-Lite for chat and enrichment, with Flash as fallback) · gemini-embedding-001 · Supabase Postgres, pgvector, Edge Functions (Deno/TypeScript) and Auth · static HTML/JS on Vercel · no framework, no build step.</p>
+
+  <p class="note">Unofficial portfolio demo by Krishna Tej Nanda Kumar. Not affiliated with any business; product data comes from a public online catalogue and links back to the original store.</p>
+</main>
+<script>
+  fetch("eval-summary.json").then((r) => r.ok ? r.json() : null).then((s) => {
+    if (!s) return;
+    document.getElementById("s-pass").textContent = `${s.passed}/${s.total}`;
+    document.getElementById("s-lat").textContent = `${(s.median_ms / 1000).toFixed(1)}s`;
+    document.getElementById("evalnote").textContent = `Latest run (${s.date}): ${s.passed} of ${s.total} passed. Median ${(s.median_ms/1000).toFixed(1)}s, p90 ${(s.p90_ms/1000).toFixed(1)}s, measured with test batches running in parallel on Gemini's free tier.`;
+  }).catch(() => {});
+</script>
+</body>
+</html>

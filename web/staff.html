@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#2f4a3e" />
+<title>Staff Product Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#24302a; --muted:#6f6a61; --line:#e6e1d8; --bg:#f6f3ee; --accent:#2f4a3e }
+  * { box-sizing:border-box }
+  html, body { height:100% }
+  body { margin:0; font-family:Inter, system-ui, sans-serif; color:var(--ink); background:var(--bg) }
+  .center { min-height:100%; display:grid; place-items:center; padding:24px }
+  .login { width:100%; max-width:360px; background:#fff; border:1px solid var(--line); border-radius:20px; padding:28px }
+  h1 { font-family:Fraunces, Georgia, serif; font-weight:400; font-size:26px; margin:0 0 4px }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 20px }
+  label { font-size:13px; font-weight:500; display:block; margin:12px 0 6px }
+  input { width:100%; border:1px solid var(--line); border-radius:12px; padding:12px 14px; font:inherit; font-size:15px; color:var(--ink) }
+  input:focus { outline:none; border-color:var(--accent) }
+  .btn { width:100%; margin-top:18px; border:none; background:var(--accent); color:#fff; border-radius:12px; padding:13px; font:inherit; font-weight:600; cursor:pointer }
+  .btn:disabled { opacity:.6 }
+  .err { color:#a0522d; font-size:13px; min-height:18px; margin-top:10px }
+  .hint { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); font-size:12.5px; color:var(--muted); line-height:1.5 }
+  .hint code { background:#f1ede6; padding:1px 5px; border-radius:5px }
+
+  .app { height:100%; display:flex; flex-direction:column; max-width:760px; margin:0 auto; background:#fbfaf7 }
+  .bar { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; background:var(--accent); color:#f4f1ea; padding-top:max(14px, env(safe-area-inset-top)) }
+  .bar b { font-family:Fraunces, Georgia, serif; font-weight:500; font-size:18px }
+  .bar button { background:transparent; border:1px solid rgba(255,255,255,.35); color:#fff; border-radius:999px; padding:6px 12px; font:inherit; font-size:12.5px; cursor:pointer }
+  .log { flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px }
+  .msg { max-width:90%; padding:11px 14px; border-radius:15px; font-size:14.5px; line-height:1.5; white-space:pre-wrap }
+  .bot { background:#fff; border:1px solid #ebe6dc; align-self:flex-start; border-bottom-left-radius:4px }
+  .user { background:var(--accent); color:#fff; align-self:flex-end; border-bottom-right-radius:4px }
+  .typing { color:var(--muted); font-style:italic }
+  .cards { display:grid; gap:6px; align-self:stretch }
+  .card { display:flex; justify-content:space-between; gap:12px; background:#fff; border:1px solid #ebe6dc; border-radius:12px; padding:10px 12px; text-decoration:none; color:var(--ink) }
+  .card small { display:block; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.05em }
+  .card .n { font-weight:600; font-size:13.5px }
+  .card .r { text-align:right; font-size:13px; white-space:nowrap }
+  .card .r b { color:var(--accent) }
+  .card .r span { display:block; font-size:11px; color:var(--muted) }
+  .chips { display:flex; flex-wrap:wrap; gap:6px }
+  .chip { border:1px solid #cfd8d2; background:#fff; color:var(--accent); border-radius:999px; padding:7px 12px; font:inherit; font-size:12.5px; cursor:pointer }
+  form.send { display:flex; gap:8px; padding:12px; border-top:1px solid #ebe6dc; background:#fff; padding-bottom:max(12px, env(safe-area-inset-bottom)) }
+  form.send input { border-radius:999px }
+  form.send button { border:none; background:var(--accent); color:#fff; border-radius:999px; padding:0 18px; font:inherit; font-weight:600; cursor:pointer }
+</style>
+</head>
+<body>
+<div id="loginView" class="center" hidden>
+  <form class="login" id="loginForm">
+    <h1>Staff assistant</h1>
+    <p class="sub">Sign in to look up products while you help a client.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required />
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required />
+    <button class="btn" id="loginBtn">Sign in</button>
+    <div class="err" id="err"></div>
+    <div class="hint">Portfolio demo account: <code>demo.staff@spa-assistant.dev</code> / <code>SpaDemo2026!</code></div>
+  </form>
+</div>
+
+<div id="appView" class="app" hidden>
+  <div class="bar"><b>Product assistant</b><button id="logout">Sign out</button></div>
+  <div class="log" id="log"></div>
+  <form class="send" id="sendForm">
+    <input id="msg" placeholder="Ask about a product, ingredient or client need" autocomplete="off" />
+    <button id="sendBtn">Ask</button>
+  </form>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+<script>
+  const { supabaseUrl, publishableKey } = window.SPA_CONFIG;
+  const sb = supabase.createClient(supabaseUrl, publishableKey);
+  const $ = (id) => document.getElementById(id);
+  let history = [];
+
+  async function show() {
+    const { data } = await sb.auth.getSession();
+    const signedIn = !!data.session;
+    $("loginView").hidden = signedIn;
+    $("appView").hidden = !signedIn;
+    if (signedIn && !$("log").children.length) greet();
+  }
+
+  $("loginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    $("loginBtn").disabled = true; $("err").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pw").value });
+    $("loginBtn").disabled = false;
+    if (error) $("err").textContent = "That email and password don't match a staff account.";
+    else show();
+  };
+  $("logout").onclick = async () => { await sb.auth.signOut(); history = []; $("log").replaceChildren(); show(); };
+
+  function add(cls, text) {
+    const d = document.createElement("div");
+    d.className = `msg ${cls}`; d.textContent = text;
+    $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight;
+    return d;
+  }
+
+  function cards(products) {
+    if (!products?.length) return;
+    const wrap = document.createElement("div"); wrap.className = "cards";
+    for (const p of products) {
+      const a = document.createElement("a");
+      a.className = "card"; a.href = p.url || "#"; a.target = "_blank"; a.rel = "noopener";
+      a.innerHTML = `<div><small></small><div class="n"></div></div><div class="r"><b></b><span></span></div>`;
+      a.querySelector("small").textContent = [p.brand, p.category].filter(Boolean).join(" · ");
+      a.querySelector(".n").textContent = p.name;
+      a.querySelector("b").textContent = p.price != null ? `$${Number(p.price).toFixed(2)}` : "";
+      a.querySelector(".r span").textContent = p.in_stock === false ? "Out of stock" : "In stock";
+      wrap.appendChild(a);
+    }
+    $("log").appendChild(wrap); $("log").scrollTop = $("log").scrollHeight;
+  }
+
+  function greet() {
+    add("bot", "Hi! Tell me what your client needs, or ask about any product, ingredient or brand we carry.");
+    const chips = document.createElement("div"); chips.className = "chips";
+    ["Client has rosacea, what's gentle?", "Cheaper alternative to a Yon-Ka serum", "Which Vivier products have vitamin C?", "Best add-on after a pedicure"].forEach((q) => {
+      const b = document.createElement("button"); b.type = "button"; b.className = "chip"; b.textContent = q;
+      b.onclick = () => { chips.remove(); ask(q); };
+      chips.appendChild(b);
+    });
+    $("log").appendChild(chips);
+  }
+
+  async function ask(text) {
+    history.push({ role: "user", content: text });
+    add("user", text);
+    const t = add("bot typing", "Checking the catalogue…");
+    $("sendBtn").disabled = true;
+    try {
+      const { data } = await sb.auth.getSession();
+      const r = await fetch(`${supabaseUrl}/functions/v1/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json", apikey: publishableKey, authorization: `Bearer ${data.session?.access_token}` },
+        body: JSON.stringify({ bot: "staff", messages: history }),
+      });
+      const j = await r.json();
+      t.remove();
+      if (r.status === 401) { await sb.auth.signOut(); return show(); }
+      if (!r.ok) throw new Error(j.error);
+      history.push({ role: "assistant", content: j.answer });
+      add("bot", j.answer); cards(j.products);
+    } catch {
+      t.remove(); history.pop();
+      add("bot", "Something went wrong. Try again in a moment.");
+    } finally { $("sendBtn").disabled = false; $("msg").focus(); }
+  }
+
+  $("sendForm").onsubmit = (e) => {
+    e.preventDefault();
+    const v = $("msg").value.trim();
+    if (!v || $("sendBtn").disabled) return;
+    $("msg").value = ""; document.querySelector(".chips")?.remove();
+    ask(v);
+  };
+  sb.auth.onAuthStateChange(() => show());
+  show();
+</script>
+</body>
+</html>
