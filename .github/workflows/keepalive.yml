@@ -1,0 +1,16 @@
+# Supabase pauses free-tier projects after a week without traffic.
+# This pings the public catalogue endpoint every 3 days so the live demo stays up.
+name: keep-demo-awake
+on:
+  schedule:
+    - cron: "17 9 */3 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          curl -sf "https://ctxhkqzjrjspuuackwfy.supabase.co/rest/v1/products?select=id&limit=1" \
+            -H "apikey: sb_publishable_Vcy1FugTsNpxvwsNHEpyzg__5QveotT" \
+            -H "authorization: Bearer sb_publishable_Vcy1FugTsNpxvwsNHEpyzg__5QveotT" > /dev/null
