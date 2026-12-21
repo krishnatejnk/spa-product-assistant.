@@ -54,12 +54,13 @@
   <form class="login" id="loginForm">
     <h1>Staff assistant</h1>
     <p class="sub">Sign in to look up products while you help a client.</p>
+    <button class="btn" id="demoBtn" type="button" style="margin-top:0">Try the staff bot (demo account)</button>
+    <p class="sub" style="margin:18px 0 0">Or sign in with a staff account:</p>
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required />
     <label for="pw">Password</label>
     <input id="pw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" required />
-    <button class="btn" id="loginBtn">Sign in</button>
-    <button class="btn ghost" id="demoBtn" type="button">Use demo account</button>
+    <button class="btn ghost" id="loginBtn" style="margin-top:18px">Sign in</button>
     <div class="err" id="err"></div>
     <div class="hint">Portfolio demo account: <code>demo.staff@spa-assistant.dev</code> / <code>SpaDemo2026!</code></div>
   </form>
@@ -172,7 +173,10 @@
     ask(v);
   };
   sb.auth.onAuthStateChange(() => show());
-  show();
+  // Links with ?demo=1 sign straight in to the demo account.
+  show().then(() => {
+    if (new URLSearchParams(location.search).has("demo") && !$("loginView").hidden) $("demoBtn").click();
+  });
 </script>
 </body>
 </html>

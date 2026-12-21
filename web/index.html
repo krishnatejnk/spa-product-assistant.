@@ -22,6 +22,16 @@
   .hero { max-width:1180px; margin:0 auto; padding:24px 20px 8px }
   .hero h1 { font-family:Fraunces, Georgia, serif; font-weight:400; font-size:clamp(30px,4.4vw,46px); line-height:1.1; margin:0 0 10px; max-width:720px }
   .hero p { color:var(--muted); max-width:640px; line-height:1.55; margin:0 }
+  .ask { display:flex; gap:8px; max-width:640px; margin:20px 0 12px; background:#fff; border:1.5px solid var(--accent); border-radius:999px; padding:6px }
+  .ask input { flex:1; min-width:0; border:none; outline:none; background:none; font:inherit; font-size:16px; padding:8px 14px; color:var(--ink) }
+  .ask:focus-within { box-shadow:0 0 0 3px var(--accent-soft) }
+  .ask button { border:none; background:var(--accent); color:#fff; border-radius:999px; padding:11px 20px; font:inherit; font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap }
+  .samples { display:flex; flex-wrap:wrap; gap:8px; max-width:720px }
+  .samples button { border:1px solid #cfd8d2; background:#fff; color:var(--accent); border-radius:999px; padding:8px 13px; font:inherit; font-size:13.5px; cursor:pointer }
+  .samples button:hover { background:var(--accent-soft) }
+  .hero p.staff { margin-top:16px; font-size:14.5px }
+  .staff a { color:var(--accent); font-weight:600 }
+  nav a.cta { color:var(--accent); font-weight:600; border:1px solid var(--accent); border-radius:999px; padding:8px 14px; display:inline-block }
   .tools { max-width:1180px; margin:22px auto 8px; padding:0 20px; display:flex; gap:10px; flex-wrap:wrap }
   .tools input, .tools select { border:1px solid var(--line); background:#fff; border-radius:999px; padding:10px 15px; font:inherit; font-size:14px; color:var(--ink) }
   .tools input { flex:1; min-width:200px }
@@ -47,16 +57,27 @@
   </div>
   <header class="top">
     <div class="logo">Demo Spa Boutique<small>AI product advisor demo</small></div>
-    <nav><a href="about.html">How it works</a><a href="staff.html">Staff assistant</a></nav>
+    <nav><a href="about.html">How it works</a><a class="cta" href="staff.html?demo=1">Try the staff bot</a></nav>
   </header>
 
   <section class="hero">
-    <h1>Not sure what to buy? Ask the advisor in the corner.</h1>
-    <p>Browse the catalogue, or open the chat and describe your skin, a concern or a budget. It recommends only products that are actually on these shelves.</p>
+    <h1>Not sure what to buy? Ask the AI advisor.</h1>
+    <p>Describe your skin, a concern or a budget. It searches the real catalogue and recommends only products that are actually on these shelves.</p>
+    <form class="ask" id="askForm">
+      <input id="ask" placeholder="e.g. a gentle cleanser for dry skin" aria-label="Ask the advisor" autocomplete="off" />
+      <button>Ask the advisor</button>
+    </form>
+    <div class="samples" id="samples">
+      <button type="button">A gentle cleanser for dry skin</button>
+      <button type="button">Something for redness under $100</button>
+      <button type="button">An alternative to Yon-Ka for dry skin</button>
+      <button type="button">My heels are cracked, what should I use?</button>
+    </div>
+    <p class="staff">Work at the boutique? <a href="staff.html?demo=1">Try the staff bot</a>, no sign-up needed.</p>
   </section>
 
   <div class="tools">
-    <input id="q" type="search" placeholder="Filter by name or brand" aria-label="Filter products" />
+    <input id="q" type="search" placeholder="Or filter the list by name or brand" aria-label="Filter products" />
     <select id="cat" aria-label="Category"><option value="">All categories</option></select>
   </div>
   <div class="count" id="count"></div>
@@ -107,12 +128,20 @@
     return a;
   }
 
+  $("askForm").onsubmit = (e) => {
+    e.preventDefault();
+    const v = $("ask").value.trim();
+    $("ask").value = "";
+    window.SpaAdvisor?.ask(v);
+  };
+  $("samples").onclick = (e) => { if (e.target.tagName === "BUTTON") window.SpaAdvisor?.ask(e.target.textContent); };
+
   $("q").oninput = () => { shown = 24; render(); };
   $("cat").onchange = () => { shown = 24; render(); };
   $("more").onclick = () => { shown += 24; render(); };
   load();
 </script>
 <!-- The customer advisor: this one tag is all a storefront (e.g. a Shopify theme) needs. -->
-<script src="widget.js" data-store="Demo Spa Boutique" defer></script>
+<script src="widget.js" data-store="Demo Spa Boutique" data-open="desktop" defer></script>
 </body>
 </html>

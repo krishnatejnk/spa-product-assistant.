@@ -2,6 +2,8 @@
  * Embeddable customer chat widget.
  * Drop into any storefront (e.g. a Shopify theme's theme.liquid) with:
  *   <script src="https://<host>/widget.js" data-supabase-url="..." data-key="..." data-store="Store name" defer></script>
+ * Optional: data-label="Ask the AI advisor" (button text), data-open="desktop" (start open on wide screens).
+ * The page can also call window.SpaAdvisor.open() or window.SpaAdvisor.ask("...").
  * Renders inside a shadow root so the host page's CSS can't break it.
  */
 (() => {
@@ -10,6 +12,7 @@
   const URL_ = me?.dataset.supabaseUrl || cfg.supabaseUrl;
   const KEY = me?.dataset.key || cfg.publishableKey;
   const STORE = me?.dataset.store || "our boutique";
+  const LABEL = me?.dataset.label || "Ask the AI advisor";
   const SESSION = (crypto.randomUUID?.() || String(Math.random())).slice(0, 18);
   const history = [];
 
@@ -22,10 +25,10 @@
   <style>
     :host { all: initial; }
     * { box-sizing: border-box; font-family: "Inter", system-ui, -apple-system, sans-serif; }
-    .fab { width:58px;height:58px;border-radius:50%;border:none;cursor:pointer;background:#2f4a3e;color:#fff;
-      box-shadow:0 8px 24px rgba(30,40,35,.25);display:grid;place-items:center;transition:transform .15s }
+    .fab { height:54px;padding:0 20px 0 16px;border-radius:999px;border:none;font-size:15px;font-weight:600;white-space:nowrap;margin-left:auto;cursor:pointer;background:#2f4a3e;color:#fff;
+      box-shadow:0 8px 24px rgba(30,40,35,.25);display:flex;align-items:center;gap:10px;transition:transform .15s }
     .fab:hover { transform: scale(1.05) }
-    .panel { position:absolute;right:0;bottom:72px;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 110px));
+    .panel { position:absolute;right:0;bottom:68px;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 110px));
       background:#fbfaf7;border-radius:18px;box-shadow:0 18px 50px rgba(30,40,35,.22);display:none;flex-direction:column;overflow:hidden;
       border:1px solid #e6e1d8 }
     .panel.open { display:flex }
@@ -61,8 +64,8 @@
     <form><input placeholder="e.g. a gentle cleanser for dry skin" aria-label="Message"/><button class="send">Send</button></form>
     <div class="foot">AI suggestions from the product catalogue. Not medical advice.</div>
   </div>
-  <button class="fab" aria-label="Open product advisor">
-    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>
+  <button class="fab" aria-expanded="false">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="lbl"></span>
   </button>`;
 
   const $ = (s) => root.querySelector(s);
@@ -135,13 +138,28 @@
     log.appendChild(chips);
   }
 
-  $(".fab").onclick = () => {
-    panel.classList.toggle("open");
-    if (panel.classList.contains("open")) {
-      if (!log.children.length) greet();
-      input.focus();
-    }
+  function setOpen(open, focus = true) {
+    panel.classList.toggle("open", open);
+    $(".fab").setAttribute("aria-expanded", String(open));
+    $(".lbl").textContent = open ? "Close" : LABEL;
+    if (!open) return;
+    if (!log.children.length) greet();
+    if (focus) input.focus();
+  }
+  $(".fab").onclick = () => setOpen(!panel.classList.contains("open"));
+  $(".lbl").textContent = LABEL;
+
+  window.SpaAdvisor = {
+    open: () => setOpen(true),
+    ask: (text) => {
+      setOpen(true);
+      if (!text || send.disabled) return;
+      root.querySelector(".chips")?.remove();
+      ask(text);
+    },
   };
+  // Start open on wide screens only: on a phone the panel would cover the page.
+  if (me?.dataset.open === "desktop" && matchMedia("(min-width: 1000px)").matches) setOpen(true, false);
   form.onsubmit = (e) => {
     e.preventDefault();
     const v = input.value.trim();
