@@ -10,6 +10,7 @@
 <style>
   :root { --ink:#24302a; --muted:#6f6a61; --line:#e6e1d8; --bg:#f6f3ee; --accent:#2f4a3e }
   * { box-sizing:border-box }
+  [hidden] { display:none !important }  /* .center and .app set display, which would otherwise override hidden */
   html, body { height:100% }
   body { margin:0; font-family:Inter, system-ui, sans-serif; color:var(--ink); background:var(--bg) }
   .center { min-height:100%; display:grid; place-items:center; padding:24px }
@@ -172,7 +173,8 @@
     $("msg").value = ""; document.querySelector(".chips")?.remove();
     ask(v);
   };
-  sb.auth.onAuthStateChange(() => show());
+  // Deferred: calling auth methods inside this callback can deadlock supabase-js.
+  sb.auth.onAuthStateChange(() => { setTimeout(show, 0); });
   // Links with ?demo=1 sign straight in to the demo account.
   show().then(() => {
     if (new URLSearchParams(location.search).has("demo") && !$("loginView").hidden) $("demoBtn").click();
