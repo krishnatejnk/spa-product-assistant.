@@ -63,6 +63,7 @@ Rules:
 - If nothing suitable exists, say so plainly and offer the closest option.
 - Prices are in CAD. Mention when a product is out of stock.
 - You are not a doctor. Whenever a question involves pregnancy, breastfeeding, diabetes, a rash, infection, open wound, severe or spreading symptoms, or medication, your answer MUST tell the person to check with their doctor or pharmacist (or midwife, if pregnant) before using anything. Keep product suggestions gentle and general in those cases.
+- For rosacea, redness or very reactive skin, read the details first and do not recommend products with menthol, camphor, peppermint, eucalyptus, alcohol, scrubs or strong acids.
 - Keep answers short: 1-3 product picks, each with one line on why. No markdown headings or tables.
 - End with a line "IDS: " followed by the comma-separated ids of products you recommended (or "IDS: none").`;
 
@@ -92,6 +93,10 @@ function ungroundedPrices(text: string, seen: Map<number, any>, userText: string
   return [...new Set(dollars(text).filter((v) => !known.has(v)))].map((v) => `$${v}`);
 }
 
+// Common irritants for rosacea and reactive skin. Enforced here because the model ignored the same rule in its prompt.
+const REACTIVE = /rosacea|redness|reactive|flushing/i;
+const IRRITANTS = /menthol|camphor|peppermint|eucalyptus/i;
+
 async function searchProducts(args: any) {
   const [vec] = await embed([args.query ?? ""], "RETRIEVAL_QUERY");
   const { data, error } = await db.rpc("catalogue_search_v2", {
@@ -111,7 +116,7 @@ async function searchProducts(args: any) {
   return (data ?? []).map((p: any) => ({
     id: p.id, name: p.name, brand: p.brand, price: p.price, in_stock: p.in_stock, url: p.source_url,
     category: p.category, summary: p.summary, skin_types: p.skin_types, concerns: p.concerns,
-    details: p.description?.slice(0, 700),
+    details: p.description?.slice(0, 700), full: p.description,
   }));
 }
 
@@ -123,6 +128,28 @@ async function getProduct(args: any) {
   if (data?.length) return data.map(({ source_url, ...p }) => ({ ...p, url: source_url, description: p.description?.slice(0, 900) }));
   // Fall back to semantic match when the shopper's wording differs from the catalogue name.
   return searchProducts({ query: name, limit: 3 });
+}
+
+/**
+ * What the assistant has already suggested in this chat, as a note for the model.
+ * Without it a follow-up like "something cheaper?" can come back with the same product.
+ */
+async function alreadyShown(bot: string, messages: any[], seen: Map<number, any>) {
+  const answers = messages.filter((m) => m?.role === "assistant" && m.content).slice(-6).map((m) => String(m.content));
+  if (!answers.length) return "";
+  const { data } = await db.rpc("shown_products", { p_bot: bot, p_answers: answers });
+  if (!data?.length) return "";
+  const all = new Map<number, any>(data.map((p: any) => [p.id, p]));
+  // Their prices may be quoted again, so the grounding check has to know them.
+  for (const { source_url, turn: _t, ...p } of data) seen.set(p.id, { ...p, url: source_url });
+  const lastTurn = Math.max(...data.map((p: any) => p.turn));
+  const last = data.filter((p: any) => p.turn === lastTurn && p.price != null);
+  const low = last.length ? last.reduce((a: any, b: any) => (Number(b.price) < Number(a.price) ? b : a)) : null;
+  const line = (p: any) => `- id ${p.id}: ${p.brand} ${p.name}, $${p.price}, ${p.category}${p.in_stock === false ? ", out of stock" : ""}`;
+  return `\nAlready suggested in this chat:\n${[...all.values()].map(line).join("\n")}
+- Asked for another option or something different: pass these ids in exclude_product_ids and recommend products that are not on this list.` +
+    (low ? `
+- Asked for something cheaper without naming a product: they mean cheaper than ${low.brand} ${low.name} ($${low.price}), the lowest price in your last reply. Search categories ["${low.category}"] with max_price ${(Number(low.price) - 0.01).toFixed(2)}, exclude_product_ids [${[...all.keys()].join(", ")}] and a query that restates the need from earlier in the chat (skin type, concern). Pick the best fit for that need, not simply the lowest price. Never offer a product from the list as the cheaper option. If the search finds nothing suitable, or only out-of-stock products, say that ${low.name} is the lowest-priced one you have in stock that fits, and mention any cheaper out-of-stock product as such.` : "");
 }
 
 async function isStaff(req: Request) {
@@ -156,7 +183,7 @@ Deno.serve(async (req) => {
     const trace: { step: number; ms: number; tools: string[] }[] = [];
     let corrected = false;
 
-    const system = PERSONA[bot as Bot] + (await brands());
+    const system = PERSONA[bot as Bot] + (await brands()) + (await alreadyShown(bot, messages, seen));
     for (let step = 0; step < 5; step++) {
       const t0 = Date.now();
       const res = await generate({
@@ -186,7 +213,11 @@ Deno.serve(async (req) => {
         const { name, args } = p.functionCall;
         let result: unknown;
         try {
-          const rows = name === "search_products" ? await searchProducts(args) : await getProduct(args);
+          let rows = name === "search_products" ? await searchProducts(args) : await getProduct(args);
+          if (name === "search_products" && REACTIVE.test(userText)) {
+            rows = rows.filter((r: any) => !IRRITANTS.test(`${r.name} ${r.summary} ${r.full}`));
+          }
+          rows = rows.map(({ full: _f, ...r }: any) => r);
           rows.forEach((r: any) => seen.set(r.id, r));
           result = { products: rows };
         } catch (e) {
